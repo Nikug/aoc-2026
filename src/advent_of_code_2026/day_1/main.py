@@ -1,23 +1,33 @@
 import pathlib
 import sys
+import time
 from functools import reduce
 
 
 def main(filename: str) -> None:
     numbers = read_input(filename)
-    result = solve1(numbers)
+
+    start = time.perf_counter()
+    # First part
+    # result = solve(numbers, True)
+
+    # Second part
+    result = solve(numbers, False)
+
+    duration = time.perf_counter() - start
 
     print(f"result: {result}")
+    print(f"duration: {duration}")
 
 
-def solve1(numbers: list[int]) -> int:
+def solve(numbers: list[int], solve_most_common: bool) -> int:
     numbers_dict: dict[int, int] = {}
     for number in numbers:
         current = numbers_dict.get(number, 0)
         numbers_dict[number] = current + 1
 
     items = [*numbers_dict.items()]
-    items.sort(reverse=True, key=lambda keyValue: keyValue[1])
+    items.sort(reverse=solve_most_common, key=lambda keyValue: keyValue[1])
     most_common = [keyValue[0] for keyValue in items[:3]]
     result = reduce(lambda total, current: total * current, most_common)
 
