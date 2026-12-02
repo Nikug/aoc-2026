@@ -7,7 +7,8 @@ def main(filename: str) -> None:
     robot_program = read_input(filename)
 
     start = time.perf_counter()
-    result = solve("r" + robot_program)
+    # result = solve("r" + robot_program)
+    result = solve2(robot_program)
     duration = time.perf_counter() - start
 
     print(f"result: {result}")
@@ -23,6 +24,36 @@ def solve(program: str) -> int:
         start = program[i]
         end = program[i + 1]
         total += lookup[start][end]
+
+    return total
+
+
+def solve2(program: str) -> int:
+    waypoint_pattern = "roygbv"
+    lookup = build_lookup(waypoint_pattern)
+
+    color_counts: dict[str, int] = {}
+    for char in program:
+        count = color_counts.get(char, 0)
+        color_counts[char] = count + 1
+
+    total = 0
+    current_char = "r"
+    while sum(color_counts.values()) > 0:
+        distances = [*lookup[current_char].items()]
+        distances.sort(reverse=True, key=lambda kv: kv[1])
+        for distance in distances:
+            waypoint, steps = distance
+            if color_counts.get(waypoint, 0) > 0:
+                if current_char == waypoint:
+                    total += color_counts[waypoint] * steps
+                    color_counts[waypoint] = 0
+                    break
+                else:
+                    total += steps
+                    color_counts[waypoint] -= 1
+                    current_char = waypoint
+                    break
 
     return total
 
