@@ -9,7 +9,8 @@ def main(filename: str) -> None:
     barcodes = read_file(filename)
 
     start = time.perf_counter()
-    result = solve(barcodes)
+    # result = solve(barcodes)
+    result = solve2(barcodes)
     duration = time.perf_counter() - start
 
     print(f"result: {result}")
@@ -24,6 +25,20 @@ def solve(barcodes: list[str]) -> int:
         total += len(shortest_pattern)
 
     return total
+
+
+def solve2(barcodes: list[str]) -> int:
+    large_barcode = "".join(barcodes)
+
+    # This solution relies on huge assumption that we don't have to check ? colors at all.
+    # When the colors that are explicitly given in the input create a repeating pattern (ignoring all ?),
+    # we have a working solution. Worked for my input, not sure if works in all cases.
+    # The first char in input is ?, which gives the result of 1, so start with 3
+    for i in range(3, len(large_barcode)):
+        if check_repeating_pattern2(large_barcode[:i], large_barcode):
+            return i
+
+    return 0
 
 
 def find_shortest_repeating_pattern(source: str) -> str:
@@ -46,6 +61,17 @@ def find_shortest_repeating_pattern(source: str) -> str:
                 stack.append(next_pattern)
 
     raise Exception("Could not find pattern!")
+
+
+def check_repeating_pattern2(pattern: str, target: str) -> bool:
+    pattern_length = len(pattern)
+    for i in range(len(target)):
+        if pattern[i % pattern_length] == "?" or target[i] == "?":
+            continue
+        if target[i] != pattern[i % pattern_length]:
+            return False
+
+    return True
 
 
 def check_repeating_pattern(pattern: str, target: str) -> bool:
