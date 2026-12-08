@@ -2,6 +2,7 @@ import pathlib
 import sys
 import time
 from dataclasses import dataclass
+from typing import Literal, cast
 
 
 @dataclass
@@ -30,7 +31,8 @@ def main(filename: str) -> None:
     lines = read_file(filename)
 
     start = time.perf_counter()
-    result = solve(lines)
+    # result = solve(lines)
+    result = solve2(lines)
     duration = time.perf_counter() - start
 
     print(f"result: {result}")
@@ -57,6 +59,109 @@ def solve(lines: list[str]) -> int:
     )
 
     return middle_node.id
+
+
+def solve2(lines: list[str]) -> str:
+    graph = build_graph(lines)
+    graph_with_positions = assign_coordinates(graph)
+    positions = [
+        node.position for node in graph_with_positions.values() if node.position
+    ]
+    x = max(position.x for position in positions)
+    y = max(position.y for position in positions)
+    size = Vector2(x, y)
+    offset = Vector2(size.x // 2, size.y // 2)
+
+    position_1 = Vector2(47, 30)
+    position_2 = Vector2(29, 59)
+    position_3 = Vector2(56, 35)
+
+    def validate_graph(graph: dict[int, Node]) -> bool:
+        return (
+            graph[1].position == position_1
+            and graph[2].position == position_2
+            and graph[3].position == position_3
+        )
+
+    def format_output(node: Node) -> str:
+        position = cast(Vector2, node.position)
+        return f"{position.x},{position.y}"
+
+    # Zero align the grid
+    # Try all rotations and flips
+    # Calculate offset from id 1, then transform the grid and check other points
+    zero_aligned_graph: dict[int, Node] = {}
+    for id, node in graph_with_positions.items():
+        zero_aligned_graph[id] = Node(
+            node.id, node.connections, cast(Vector2, node.position) - offset
+        )
+
+    for rotation in [0, 90, 180, 270]:
+        rotated: dict[int, Node] = {}
+        for id, node in zero_aligned_graph.items():
+            rotated[id] = Node(
+                node.id,
+                node.connections,
+                rotate_vector(cast(Vector2, node.position), rotation),
+            )
+
+        mirrored_horizontal: dict[int, Node] = {}
+        for id, node in rotated.items():
+            mirrored_horizontal[id] = Node(
+                node.id,
+                node.connections,
+                mirror_vector(cast(Vector2, node.position), True),
+            )
+
+        mirrored_vertical: dict[int, Node] = {}
+        for id, node in rotated.items():
+            mirrored_vertical[id] = Node(
+                node.id,
+                node.connections,
+                mirror_vector(cast(Vector2, node.position), False),
+            )
+
+        offset = position_1 - cast(Vector2, rotated[1].position)
+        for node in rotated.values():
+            node.position = cast(Vector2, node.position) + offset
+
+        if validate_graph(rotated):
+            return format_output(rotated[2026])
+
+        offset = position_1 - cast(Vector2, mirrored_horizontal[1].position)
+        for node in mirrored_horizontal.values():
+            node.position = cast(Vector2, node.position) + offset
+
+        if validate_graph(mirrored_horizontal):
+            return format_output(mirrored_horizontal[2026])
+
+        offset = position_1 - cast(Vector2, mirrored_vertical[1].position)
+        for node in mirrored_vertical.values():
+            node.position = cast(Vector2, node.position) + offset
+
+        if validate_graph(mirrored_vertical):
+            return format_output(mirrored_vertical[2026])
+
+    return "Not found"
+
+
+def rotate_vector(vector: Vector2, angle: Literal[0, 90, 180, 270]) -> Vector2:
+    match angle:
+        case 0:
+            return vector
+        case 90:
+            return Vector2(vector.y, -vector.x)
+        case 180:
+            return Vector2(-vector.x, -vector.y)
+        case 270:
+            return Vector2(-vector.y, vector.x)
+
+
+def mirror_vector(vector: Vector2, horizontal: bool) -> Vector2:
+    if horizontal:
+        return Vector2(-vector.x, vector.y)
+    else:
+        return Vector2(vector.x, -vector.y)
 
 
 def assign_coordinates(nodes: dict[int, Node]) -> dict[int, Node]:
