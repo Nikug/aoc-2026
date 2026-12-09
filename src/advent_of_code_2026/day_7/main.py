@@ -44,10 +44,9 @@ def main(filename: str) -> None:
     print(f"duration: {duration}")
 
 
-def solve2(lines: list[str]) -> str:
+def solve3(lines: list[str]) -> str:
     instructions = parse_instructions(lines)
 
-    # Place known positions using part 1 logic
     positions: dict[str, Vector2] = {}
     for instruction in instructions:
         if instruction.type == InstructionType.AT and instruction.offset:
@@ -73,6 +72,17 @@ def solve2(lines: list[str]) -> str:
                         )
                         remaining_instructions.pop(i)
                         break
+
+                    if (
+                        instruction.offset_from
+                        and instruction.offset
+                        and instruction.id in positions
+                    ):
+                        positions[instruction.offset_from] = (
+                            positions[instruction.id] - instruction.offset
+                        )
+                        remaining_instructions.pop(i)
+                        break
                 case InstructionType.BETWEEN:
                     if (
                         instruction.between
@@ -85,6 +95,119 @@ def solve2(lines: list[str]) -> str:
                             (first.x + second.x) // 2, (first.y + second.y) // 2
                         )
                         positions[instruction.id] = new_position
+                        remaining_instructions.pop(i)
+                        break
+
+                    if (
+                        instruction.between
+                        and instruction.id in positions
+                        and instruction.between[0] in positions
+                    ):
+                        first = positions[instruction.id]
+                        second = positions[instruction.between[0]]
+                        diff = first - second
+                        new_position = first + diff
+                        positions[instruction.id] = new_position
+                        remaining_instructions.pop(i)
+                        break
+
+                    if (
+                        instruction.between
+                        and instruction.id in positions
+                        and instruction.between[1] in positions
+                    ):
+                        first = positions[instruction.id]
+                        second = positions[instruction.between[1]]
+                        diff = first - second
+                        new_position = first + diff
+                        positions[instruction.id] = new_position
+                        remaining_instructions.pop(i)
+                        break
+        else:
+            # If there are no new changes, stop looping
+            break
+
+    return ""
+
+
+def solve2(lines: list[str]) -> str:
+    instructions = parse_instructions(lines)
+
+    # Place known positions using expanded part 1 logic
+    positions: dict[str, Vector2] = {}
+    for instruction in instructions:
+        if instruction.type == InstructionType.AT and instruction.offset:
+            positions[instruction.id] = instruction.offset
+
+    remaining_instructions = [
+        instruction
+        for instruction in instructions
+        if instruction.type != InstructionType.AT
+    ]
+    while remaining_instructions:
+        for i in range(len(remaining_instructions)):
+            instruction = remaining_instructions[i]
+            match instruction.type:
+                case InstructionType.FROM:
+                    if (
+                        instruction.offset_from
+                        and instruction.offset
+                        and instruction.offset_from in positions
+                    ):
+                        positions[instruction.id] = (
+                            positions[instruction.offset_from] + instruction.offset
+                        )
+                        remaining_instructions.pop(i)
+                        break
+
+                    if (
+                        instruction.offset_from
+                        and instruction.offset
+                        and instruction.id in positions
+                    ):
+                        positions[instruction.offset_from] = (
+                            positions[instruction.id] - instruction.offset
+                        )
+                        remaining_instructions.pop(i)
+                        break
+                case InstructionType.BETWEEN:
+                    if (
+                        instruction.between
+                        and instruction.between[0] in positions
+                        and instruction.between[1] in positions
+                    ):
+                        first = positions[instruction.between[0]]
+                        second = positions[instruction.between[1]]
+                        new_position = Vector2(
+                            (first.x + second.x) // 2, (first.y + second.y) // 2
+                        )
+                        positions[instruction.id] = new_position
+                        remaining_instructions.pop(i)
+                        break
+
+                    if (
+                        instruction.between
+                        and instruction.id in positions
+                        and instruction.between[0] in positions
+                    ):
+                        first = positions[instruction.id]
+                        second = positions[instruction.between[0]]
+                        diff = first - second
+                        new_position = first + diff
+                        positions[instruction.between[1]] = new_position
+                        remaining_instructions.pop(i)
+                        break
+
+                    if (
+                        instruction.between
+                        and instruction.id in positions
+                        and instruction.between[1] in positions
+                    ):
+                        first = positions[instruction.id]
+                        second = positions[instruction.between[1]]
+                        diff = first - second
+                        new_position = first + diff
+                        positions[instruction.between[0]] = new_position
                         remaining_instructions.pop(i)
                         break
         else:
@@ -101,8 +224,7 @@ def solve2(lines: list[str]) -> str:
 
             if instruction.id in search:
                 index = search.index(instruction.id)
-                id = search.pop(index)
-                dependencies = dependency_graph.get(id, [])
+                search.pop(index)
 
                 if instruction.type == InstructionType.AT:
                     # No need to do anything
@@ -110,65 +232,81 @@ def solve2(lines: list[str]) -> str:
                 elif (
                     instruction.type == InstructionType.FROM and instruction.offset_from
                 ):
+                    dependencies = dependency_graph.get(instruction.id, [])
                     dependencies.append(instruction.offset_from)
-                    if (
-                        instruction.offset_from not in dependency_graph
-                        and instruction.offset_from not in search
-                    ):
+                    dependency_graph[instruction.id] = dependencies
+
+                    dependencies = dependency_graph.get(instruction.offset_from, [])
+                    dependencies.append(instruction.id)
+                    dependency_graph[instruction.offset_from] = dependencies
+
+                    if instruction.offset_from not in search:
                         search.append(instruction.offset_from)
                 elif (
                     instruction.type == InstructionType.BETWEEN and instruction.between
                 ):
+                    dependencies = dependency_graph.get(instruction.id, [])
                     dependencies.append(instruction.between[0])
                     dependencies.append(instruction.between[1])
+                    dependency_graph[instruction.id] = dependencies
 
-                    if (
-                        instruction.between[0] not in dependency_graph
-                        and instruction.between[0] not in search
-                    ):
+                    dependencies = dependency_graph.get(instruction.between[0], [])
+                    dependencies.append(instruction.id)
+                    dependencies.append(instruction.between[1])
+                    dependency_graph[instruction.between[0]] = dependencies
+
+                    dependencies = dependency_graph.get(instruction.between[1], [])
+                    dependencies.append(instruction.id)
+                    dependencies.append(instruction.between[0])
+                    dependency_graph[instruction.between[1]] = dependencies
+
+                    if instruction.between[0] not in search:
                         search.append(instruction.between[0])
-                    if (
-                        instruction.between[1] not in dependency_graph
-                        and instruction.between[1] not in search
-                    ):
+                    if instruction.between[1] not in search:
                         search.append(instruction.between[1])
-
-                dependency_graph[id] = dependencies
 
                 all_instructions.pop(i)
                 break
 
             if instruction.offset_from and instruction.offset_from in search:
                 index = search.index(instruction.offset_from)
-                id = search.pop(index)
-                dependencies = dependency_graph.get(id, [])
-                dependencies.append(instruction.id)
-                dependency_graph[id] = dependencies
+                search.pop(index)
 
-                if (
-                    instruction.id not in dependency_graph
-                    and instruction.id not in search
-                ):
+                dependencies = dependency_graph.get(instruction.offset_from, [])
+                dependencies.append(instruction.id)
+                dependency_graph[instruction.offset_from] = dependencies
+
+                dependencies = dependency_graph.get(instruction.id, [])
+                dependencies.append(instruction.offset_from)
+                dependency_graph[instruction.id] = dependencies
+
+                if instruction.id not in search:
                     search.append(instruction.id)
                 all_instructions.pop(i)
                 break
 
             if instruction.between and instruction.between[0] in search:
                 index = search.index(instruction.between[0])
-                id = search.pop(index)
-                dependencies = dependency_graph.get(id, [])
-                dependencies.append(instruction.id)
-                dependency_graph[id] = dependencies
+                search.pop(index)
 
-                if (
-                    instruction.id not in dependency_graph
-                    and instruction.id not in search
-                ):
+                dependencies = dependency_graph.get(instruction.between[0], [])
+                dependencies.append(instruction.id)
+                dependencies.append(instruction.between[1])
+                dependency_graph[instruction.between[0]] = dependencies
+
+                dependencies = dependency_graph.get(instruction.between[1], [])
+                dependencies.append(instruction.id)
+                dependencies.append(instruction.between[0])
+                dependency_graph[instruction.between[1]] = dependencies
+
+                dependencies = dependency_graph.get(instruction.id, [])
+                dependencies.append(instruction.between[0])
+                dependencies.append(instruction.between[1])
+                dependency_graph[instruction.id] = dependencies
+
+                if instruction.id not in search:
                     search.append(instruction.id)
-                if (
-                    instruction.between[1] not in dependency_graph
-                    and instruction.between[1] not in search
-                ):
+                if instruction.between[1] not in search:
                     search.append(instruction.between[1])
 
                 all_instructions.pop(i)
@@ -176,20 +314,26 @@ def solve2(lines: list[str]) -> str:
 
             if instruction.between and instruction.between[1] in search:
                 index = search.index(instruction.between[1])
-                id = search.pop(index)
-                dependencies = dependency_graph.get(id, [])
-                dependencies.append(instruction.id)
-                dependency_graph[id] = dependencies
+                search.pop(index)
 
-                if (
-                    instruction.id not in dependency_graph
-                    and instruction.id not in search
-                ):
+                dependencies = dependency_graph.get(instruction.between[0], [])
+                dependencies.append(instruction.id)
+                dependencies.append(instruction.between[1])
+                dependency_graph[instruction.between[0]] = dependencies
+
+                dependencies = dependency_graph.get(instruction.between[1], [])
+                dependencies.append(instruction.id)
+                dependencies.append(instruction.between[0])
+                dependency_graph[instruction.between[1]] = dependencies
+
+                dependencies = dependency_graph.get(instruction.id, [])
+                dependencies.append(instruction.between[0])
+                dependencies.append(instruction.between[1])
+                dependency_graph[instruction.id] = dependencies
+
+                if instruction.id not in search:
                     search.append(instruction.id)
-                if (
-                    instruction.between[0] not in dependency_graph
-                    and instruction.between[0] not in search
-                ):
+                if instruction.between[0] not in search:
                     search.append(instruction.between[0])
 
                 all_instructions.pop(i)
@@ -198,16 +342,15 @@ def solve2(lines: list[str]) -> str:
         else:
             break
 
-    unknown_positions: set[str] = set()
-    for key in dependency_graph:
-        if key not in positions:
-            unknown_positions.add(key)
-        else:
-            print(f"known {key}")
+    for key, value in dependency_graph.items():
+        print(f"{key} -> {','.join(value)}")
 
-    for id in unknown_positions:
-        print(id)
-
+    print(f"{'#' * 20} All unknown deps {'#' * 20}")
+    for key, value in dependency_graph.items():
+        not_known = [id for id in value if id not in positions]
+        if not_known:
+            print(f"{key} -> {','.join(not_known)}")
+    print(len(dependency_graph), len(instructions))
     return ""
 
 
