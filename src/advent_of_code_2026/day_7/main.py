@@ -3,6 +3,7 @@ import sys
 import time
 from dataclasses import dataclass
 from enum import Enum
+from typing import cast
 
 
 @dataclass
@@ -32,12 +33,19 @@ class Instruction:
     between: list[str] | None
 
 
+@dataclass
+class Dependency:
+    id: str
+    dependencies: list[str]
+    instruction: Instruction
+
+
 def main(filename: str) -> None:
     lines = read_file(filename)
 
     start = time.perf_counter()
     # result = solve(lines)
-    result = solve2(lines)
+    result = solve3(lines)
     duration = time.perf_counter() - start
 
     print(f"result: {result}")
@@ -47,85 +55,12 @@ def main(filename: str) -> None:
 def solve3(lines: list[str]) -> str:
     instructions = parse_instructions(lines)
 
-    positions: dict[str, Vector2] = {}
-    for instruction in instructions:
-        if instruction.type == InstructionType.AT and instruction.offset:
-            positions[instruction.id] = instruction.offset
+    # After looking at the input for a while, when travelling from X
+    # all the values seem to cancel out at some point
+    # Find and follow the path of cancelling values until we find known points
 
-    remaining_instructions = [
-        instruction
-        for instruction in instructions
-        if instruction.type != InstructionType.AT
-    ]
-    while remaining_instructions:
-        for i in range(len(remaining_instructions)):
-            instruction = remaining_instructions[i]
-            match instruction.type:
-                case InstructionType.FROM:
-                    if (
-                        instruction.offset_from
-                        and instruction.offset
-                        and instruction.offset_from in positions
-                    ):
-                        positions[instruction.id] = (
-                            positions[instruction.offset_from] + instruction.offset
-                        )
-                        remaining_instructions.pop(i)
-                        break
-
-                    if (
-                        instruction.offset_from
-                        and instruction.offset
-                        and instruction.id in positions
-                    ):
-                        positions[instruction.offset_from] = (
-                            positions[instruction.id] - instruction.offset
-                        )
-                        remaining_instructions.pop(i)
-                        break
-                case InstructionType.BETWEEN:
-                    if (
-                        instruction.between
-                        and instruction.between[0] in positions
-                        and instruction.between[1] in positions
-                    ):
-                        first = positions[instruction.between[0]]
-                        second = positions[instruction.between[1]]
-                        new_position = Vector2(
-                            (first.x + second.x) // 2, (first.y + second.y) // 2
-                        )
-                        positions[instruction.id] = new_position
-                        remaining_instructions.pop(i)
-                        break
-
-                    if (
-                        instruction.between
-                        and instruction.id in positions
-                        and instruction.between[0] in positions
-                    ):
-                        first = positions[instruction.id]
-                        second = positions[instruction.between[0]]
-                        diff = first - second
-                        new_position = first + diff
-                        positions[instruction.id] = new_position
-                        remaining_instructions.pop(i)
-                        break
-
-                    if (
-                        instruction.between
-                        and instruction.id in positions
-                        and instruction.between[1] in positions
-                    ):
-                        first = positions[instruction.id]
-                        second = positions[instruction.between[1]]
-                        diff = first - second
-                        new_position = first + diff
-                        positions[instruction.id] = new_position
-                        remaining_instructions.pop(i)
-                        break
-        else:
-            # If there are no new changes, stop looping
-            break
+    diff_from_x: dict[str, Vector2] = {"X": Vector2(0, 0)}
+    target = "X"
 
     return ""
 
