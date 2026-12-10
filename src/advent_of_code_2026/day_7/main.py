@@ -40,6 +40,14 @@ class Dependency:
     instruction: Instruction
 
 
+@dataclass
+class Node:
+    id: str
+    position: Vector2
+    nodes: list[Node]
+    instructions: list[Instruction]
+
+
 def main(filename: str) -> None:
     lines = read_file(filename)
 
@@ -59,8 +67,77 @@ def solve3(lines: list[str]) -> str:
     # all the values seem to cancel out at some point
     # Find and follow the path of cancelling values until we find known points
 
-    diff_from_x: dict[str, Vector2] = {"X": Vector2(0, 0)}
-    target = "X"
+    # Build bi-directional graph
+    # Build logic for collapsing it by finding splits that collapse to 0
+    x_instruction = next(
+        instruction
+        for instruction in instructions
+        if instruction.id == "X" or instruction.offset_from == "X"
+    )
+
+    nodes: dict[str, Node] = {
+        "X": Node(
+            id="X", position=Vector2(0, 0), nodes=[], instructions=[x_instruction]
+        )
+    }
+    while instructions:
+        for i in range(len(instructions)):
+            instruction = instructions[i]
+            if instruction.type == InstructionType.AT:
+                if instruction.id in nodes:
+                    nodes[instruction.id].instructions.append(instruction)
+                else:
+                    nodes[instruction.id] = Node(
+                        id=instruction.id,
+                        position=cast(Vector2, instruction.offset),
+                        nodes=[],
+                        instructions=[instruction],
+                    )
+                instructions.pop(i)
+                break
+
+            if instruction.type == InstructionType.FROM:
+                if instruction.id in nodes:
+                    offset_from = cast(str, instruction.offset_from)
+                    position = nodes[instruction.id].position + cast(
+                        Vector2, instruction.offset
+                    )
+                    if offset_from in nodes:
+                        new_node = nodes[offset_from]
+                        new_node.instructions.append(instruction)
+                        new_node.nodes.append(nodes[instruction.id])
+                    else:
+                        new_node = Node(
+                            id=offset_from,
+                            position=position,
+                            nodes=[nodes[instruction.id]],
+                            instructions=[instruction],
+                        )
+                    nodes[instruction.id].instructions.append(instruction)
+                    nodes[instruction.id].nodes.append(new_node)
+                    nodes[offset_from] = new_node
+                    instructions.pop(i)
+                    break
+                elif instruction.offset_from and instruction.offset_from in nodes:
+                    position = nodes[instruction.offset_from].position - cast(
+                        Vector2, instruction.offset
+                    )
+                    new_node = Node(
+                        id=instruction.id,
+                        position=position,
+                        nodes=[nodes[instruction.offset_from]],
+                        instructions=[instruction],
+                    )
+                    nodes[instruction.offset_from].instructions.append(instruction)
+                    nodes[instruction.offset_from].nodes.append(new_node)
+                    nodes[new_node.id] = new_node
+                    instructions.pop(i)
+                    break
+        else:
+            break
+
+    for node in nodes.values():
+        print(node)
 
     return ""
 
