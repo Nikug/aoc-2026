@@ -41,11 +41,11 @@ class Dependency:
 
 
 @dataclass
-class Node:
+class Split:
     id: str
-    position: Vector2
-    nodes: list[Node]
-    instructions: list[Instruction]
+    nodes: list[str]
+    offset: Vector2
+    instruction: Instruction
 
 
 def main(filename: str) -> None:
@@ -67,79 +67,82 @@ def solve3(lines: list[str]) -> str:
     # all the values seem to cancel out at some point
     # Find and follow the path of cancelling values until we find known points
 
-    # Build bi-directional graph
-    # Build logic for collapsing it by finding splits that collapse to 0
-    x_instruction = next(
-        instruction
-        for instruction in instructions
-        if instruction.id == "X" or instruction.offset_from == "X"
-    )
+    visited: set[str] = set()
+    splits = find_splits_from_node(instructions, "X", Vector2(0, 0), visited)
+    print("starting from", len(splits))
+    while splits:
+        split = splits.pop(0)
+        center = find_splits_from_node(instructions, split.id, split.offset, visited)
 
-    nodes: dict[str, Node] = {
-        "X": Node(
-            id="X", position=Vector2(0, 0), nodes=[], instructions=[x_instruction]
-        )
-    }
-    while instructions:
-        for i in range(len(instructions)):
-            instruction = instructions[i]
-            if instruction.type == InstructionType.AT:
-                if instruction.id in nodes:
-                    nodes[instruction.id].instructions.append(instruction)
-                else:
-                    nodes[instruction.id] = Node(
-                        id=instruction.id,
-                        position=cast(Vector2, instruction.offset),
-                        nodes=[],
-                        instructions=[instruction],
-                    )
-                instructions.pop(i)
-                break
-
-            if instruction.type == InstructionType.FROM:
-                if instruction.id in nodes:
-                    offset_from = cast(str, instruction.offset_from)
-                    position = nodes[instruction.id].position + cast(
-                        Vector2, instruction.offset
-                    )
-                    if offset_from in nodes:
-                        new_node = nodes[offset_from]
-                        new_node.instructions.append(instruction)
-                        new_node.nodes.append(nodes[instruction.id])
-                    else:
-                        new_node = Node(
-                            id=offset_from,
-                            position=position,
-                            nodes=[nodes[instruction.id]],
-                            instructions=[instruction],
+        for i in range(len(center)):
+            for j in range(1, len(center)):
+                if center[i].id == center[j].id and center[i].offset - center[
+                    j
+                ].offset == Vector2(0, 0):
+                    splits.append(
+                        Split(
+                            id=center[i].id,
+                            nodes=center[i].nodes,
+                            offset=Vector2(0, 0),
+                            instruction=center[i].instruction,
                         )
-                    nodes[instruction.id].instructions.append(instruction)
-                    nodes[instruction.id].nodes.append(new_node)
-                    nodes[offset_from] = new_node
-                    instructions.pop(i)
-                    break
-                elif instruction.offset_from and instruction.offset_from in nodes:
-                    position = nodes[instruction.offset_from].position - cast(
-                        Vector2, instruction.offset
                     )
-                    new_node = Node(
-                        id=instruction.id,
-                        position=position,
-                        nodes=[nodes[instruction.offset_from]],
-                        instructions=[instruction],
-                    )
-                    nodes[instruction.offset_from].instructions.append(instruction)
-                    nodes[instruction.offset_from].nodes.append(new_node)
-                    nodes[new_node.id] = new_node
-                    instructions.pop(i)
-                    break
-        else:
-            break
-
-    for node in nodes.values():
-        print(node)
 
     return ""
+
+
+def find_splits_from_node(
+    instructions: list[Instruction], node: str, offset: Vector2, visited: set[str]
+) -> list[Split]:
+    result: list[Split] = []
+    if node in visited:
+        return result
+    for instruction in instructions:
+        match instruction.type:
+            case InstructionType.AT:
+                if instruction.id == node:
+                    print(f"Found end at {node} {offset}")
+            case InstructionType.FROM:
+                if instruction.id == node:
+                    visited.add(node)
+                    next_node = cast(str, instruction.offset_from)
+                    new_offset = cast(Vector2, instruction.offset) + offset
+                    result += find_splits_from_node(
+                        instructions, next_node, new_offset, visited
+                    )
+                elif instruction.offset_from == node:
+                    visited.add(node)
+                    next_node = instruction.id
+                    new_offset = cast(Vector2, instruction.offset) - offset
+                    result += find_splits_from_node(
+                        instructions, next_node, new_offset, visited
+                    )
+            case InstructionType.BETWEEN:
+                if not instruction.between:
+                    continue
+
+                if instruction.id == node:
+                    visited.add(node)
+                    left_node = instruction.between[0]
+                    right_node = instruction.between[1]
+                    result += find_splits_from_node(
+                        instructions, left_node, offset, visited
+                    )
+                    result += find_splits_from_node(
+                        instructions, right_node, offset, visited
+                    )
+                if instruction.between[0] == node or instruction.between[1] == node:
+                    visited.add(node)
+                    result.append(
+                        Split(
+                            id=instruction.id,
+                            offset=offset,
+                            nodes=instruction.between,
+                            instruction=instruction,
+                        )
+                    )
+
+    return result
 
 
 def solve2(lines: list[str]) -> str:
