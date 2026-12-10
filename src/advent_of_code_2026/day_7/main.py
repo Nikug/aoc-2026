@@ -17,6 +17,9 @@ class Vector2:
     def __sub__(self, other: Vector2):
         return Vector2(self.x - other.x, self.y - other.y)
 
+    def __mul__(self, other: int):
+        return Vector2(self.x * other, self.y * other)
+
 
 class InstructionType(Enum):
     AT = (1,)
@@ -53,11 +56,41 @@ def main(filename: str) -> None:
 
     start = time.perf_counter()
     # result = solve(lines)
-    result = solve3(lines)
+    result = solve4(lines)
     duration = time.perf_counter() - start
 
     print(f"result: {result}")
     print(f"duration: {duration}")
+
+
+def solve4(lines: list[str]) -> str:
+    instructions = parse_instructions(lines)
+
+    offsets: dict[str, dict[str, Vector2]] = {}
+
+    for instruction in instructions:
+        if (
+            instruction.type == InstructionType.FROM
+            and instruction.offset
+            and instruction.offset_from
+        ):
+            source = offsets.get(instruction.id, {})
+            target = offsets.get(instruction.offset_from, {})
+
+            source[instruction.offset_from] = instruction.offset * -1
+            target[instruction.id] = instruction.offset
+
+            offsets[instruction.id] = source
+            offsets[instruction.offset_from] = target
+
+    for instruction in instructions:
+        if instruction.type == InstructionType.BETWEEN and instruction.between:
+            if instruction.id in offsets and instruction.id == "HDRPNG":
+                print(instruction.id, offsets[instruction.id])
+                print(instruction.between[0], offsets[instruction.between[0]])
+                print(instruction.between[1], offsets[instruction.between[1]])
+
+    return ""
 
 
 def solve3(lines: list[str]) -> str:
