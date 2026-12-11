@@ -47,11 +47,41 @@ def main(filename: str) -> None:
     lines = read_file(filename)
 
     start = time.perf_counter()
-    result = solve(lines)
+    # result = solve(lines)
+    result = solve2(lines)
     duration = time.perf_counter() - start
 
     print(f"result: {result}")
     print(f"duration: {duration}")
+
+
+def solve2(lines: list[str]) -> int:
+    grid: list[list[str]] = []
+    for line in lines:
+        grid.append([*line])
+
+    filled_grid = fill_known_points(grid)
+
+    # There are not that many points that need to be filled at this point
+    # Two checks that can be done
+    # - If a smaller closed loop than whole grid exists, arrangement is invalid
+    # - If any "." does not have a valid replacement
+
+    # Depth-first search with backing
+    # Place one of allowed characters
+    # - Check that all neighbouring characters are still valid
+    # - Check that no small closed loop is created from the new character
+    # Place next character
+
+    # Instead of copying the whole full grid, have a dictionary for placed characters
+    # dict[Vector2, str]
+    # Then, only the dictionary needs to be copied when recursing
+    # Get values from grid or dict with a helper
+
+    for line in filled_grid:
+        print("".join(line))
+
+    return 0
 
 
 def solve(lines: list[str]) -> int:
@@ -59,6 +89,16 @@ def solve(lines: list[str]) -> int:
     for line in lines:
         grid.append([*line])
 
+    filled_grid = fill_known_points(grid)
+
+    # for line in filled_grid:
+    #     print("".join(line))
+
+    cost = calculate_grid_cost(filled_grid)
+    return cost
+
+
+def fill_known_points(grid: list[list[str]]) -> list[list[str]]:
     size = Vector2(len(grid[0]), len(grid))
 
     while True:
@@ -124,11 +164,7 @@ def solve(lines: list[str]) -> int:
         if not changes:
             break
 
-    # for line in grid:
-    #     print("".join(line))
-
-    cost = calculate_grid_cost(grid)
-    return cost
+    return grid
 
 
 def calculate_grid_cost(grid: list[list[str]]) -> int:
