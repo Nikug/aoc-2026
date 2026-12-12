@@ -52,11 +52,35 @@ def main(filename: str) -> None:
 
     start = time.perf_counter()
     # result = solve(lines)
-    result = solve2(lines)
+    result = solve3(lines)
     duration = time.perf_counter() - start
 
     print(f"result: {result}")
     print(f"duration: {duration}")
+
+
+def solve3(lines: list[str]) -> int:
+    sys.setrecursionlimit(10000)
+    grid: list[list[str]] = []
+    for line in lines:
+        grid.append([*line])
+
+    filled_grid = fill_known_points(grid)
+    pockets = find_pockets(filled_grid)
+
+    grid_size = Vector2(len(filled_grid[0]), len(filled_grid))
+    print_grid(filled_grid, {}, grid_size)
+    total_solutions = 1
+    pocket_solutions = []
+    for pocket in pockets:
+        solutions = fill_pocket(pocket, filled_grid, grid_size)
+        pocket_solutions.append(solutions)
+        # print(f"pocket size: {len(pocket)}, solutions: {len(solutions)}")
+        total_solutions *= len(solutions)
+    print(f"total solutions {total_solutions}")
+    print(f"solution counts {[len(s) for s in pocket_solutions]}")
+
+    return 0
 
 
 def solve2(lines: list[str]) -> int:
@@ -81,12 +105,6 @@ def solve2(lines: list[str]) -> int:
     # dict[Vector2, str]
     # Then, only the dictionary needs to be copied when recursing
     # Get values from grid or dict with a helper
-
-    # Another plan:
-    # Find pockets of "."
-    # Create a smaller grid that contains only that part
-    # Create all valid arrangements
-    # Combine valid arrangements until whole grid is valid
 
     points: dict[Vector2, str] = {}
     size = Vector2(len(grid[0]), len(grid))
@@ -284,10 +302,6 @@ def fill_grid(
         if found_loop and len(loop) == loop_length:
             return points_copy
         elif not found_loop:
-            total = 0
-            for point in points_copy.values():
-                if point == ".":
-                    total += 1
             result = fill_grid(grid, points_copy, size, loop_length)
             if result:
                 return result
@@ -295,6 +309,262 @@ def fill_grid(
                 continue
 
     return None
+
+
+def fill_sub_grid(
+    grid: list[list[str]],
+    remaining_points: list[Vector2],
+    points: dict[Vector2, str],
+    size: Vector2,
+    results: list[dict[Vector2, str]],
+) -> None:
+    point = remaining_points.pop(0)
+
+    must_have_connections: list[bool] = []
+    can_have_connections: list[bool] = []
+    for direction in DIRECTIONS:
+        surrounding_point = point + direction
+        if out_of_bounds(surrounding_point, size):
+            must_have_connections.append(False)
+            can_have_connections.append(False)
+            continue
+
+        surrounding_char = get_char(surrounding_point, grid, points)
+        if surrounding_char == ".":
+            must_have_connections.append(False)
+            can_have_connections.append(True)
+            continue
+        if flip(direction) in CONNECTIONS[surrounding_char]:
+            must_have_connections.append(True)
+            can_have_connections.append(False)
+            continue
+        else:
+            must_have_connections.append(False)
+            can_have_connections.append(False)
+            continue
+
+    possible_chars: list[str] = []
+    match must_have_connections:
+        case [False, False, False, False]:  # Any
+            match can_have_connections:
+                case [True, True, False, False]:  # Up and right
+                    possible_chars.append("L")
+                case [True, False, True, False]:  # Up and down
+                    possible_chars.append("|")
+                case [True, False, False, True]:  # Up and left
+                    possible_chars.append("J")
+                case [False, True, True, False]:  # Right and down
+                    possible_chars.append("F")
+                case [False, True, False, True]:  # Right and Left
+                    possible_chars.append("-")
+                case [False, False, True, True]:  # Left and down
+                    possible_chars.append("7")
+                case [True, True, True, False]:  # Up, right, down
+                    possible_chars.append("L")
+                    possible_chars.append("|")
+                    possible_chars.append("F")
+                case [True, True, False, True]:  # Up, right, left
+                    possible_chars.append("L")
+                    possible_chars.append("-")
+                    possible_chars.append("J")
+                case [True, False, True, True]:  # Up, down, left
+                    possible_chars.append("J")
+                    possible_chars.append("|")
+                    possible_chars.append("7")
+                case [False, True, True, True]:  # Right, down, left
+                    possible_chars.append("F")
+                    possible_chars.append("-")
+                    possible_chars.append("7")
+                case [True, True, True, True]:  # Any
+                    possible_chars.append("J")
+                    possible_chars.append("|")
+                    possible_chars.append("L")
+                    possible_chars.append("F")
+                    possible_chars.append("-")
+                    possible_chars.append("7")
+        case [True, False, False, False]:  # Up
+            match can_have_connections:
+                case [False, True, False, False]:  # Right
+                    possible_chars.append("L")
+                case [False, False, True, False]:  # Down
+                    possible_chars.append("|")
+                case [False, False, False, True]:  # Left
+                    possible_chars.append("J")
+                case [False, True, True, False]:  # Right, down
+                    possible_chars.append("L")
+                    possible_chars.append("|")
+                case [False, True, False, True]:  # Right, left
+                    possible_chars.append("L")
+                    possible_chars.append("J")
+                case [False, False, True, True]:  # Down, left
+                    possible_chars.append("|")
+                    possible_chars.append("J")
+                case [False, True, True, True]:  # Right, down, left
+                    possible_chars.append("L")
+                    possible_chars.append("|")
+                    possible_chars.append("J")
+        case [False, True, False, False]:  # Right
+            match can_have_connections:
+                case [True, False, False, False]:  # Up
+                    possible_chars.append("L")
+                case [False, False, True, False]:  # Down
+                    possible_chars.append("F")
+                case [False, False, False, True]:  # Left
+                    possible_chars.append("-")
+                case [True, False, True, False]:  # Up, down
+                    possible_chars.append("L")
+                    possible_chars.append("F")
+                case [True, False, False, True]:  # Up, left
+                    possible_chars.append("L")
+                    possible_chars.append("-")
+                case [False, False, True, True]:  # Down, left
+                    possible_chars.append("F")
+                    possible_chars.append("-")
+                case [True, False, True, True]:  # Up, down, left
+                    possible_chars.append("L")
+                    possible_chars.append("F")
+                    possible_chars.append("-")
+        case [False, False, True, False]:  # Down
+            match can_have_connections:
+                case [True, False, False, False]:  # Up
+                    possible_chars.append("|")
+                case [False, True, False, False]:  # Right
+                    possible_chars.append("F")
+                case [False, False, False, True]:  # Left
+                    possible_chars.append("7")
+                case [True, True, False, False]:  # Up, right
+                    possible_chars.append("|")
+                    possible_chars.append("F")
+                case [True, False, False, True]:  # Up, left
+                    possible_chars.append("7")
+                    possible_chars.append("|")
+                case [False, True, False, True]:  # Right, left
+                    possible_chars.append("F")
+                    possible_chars.append("7")
+                case [True, True, False, True]:  # Up, right, left
+                    possible_chars.append("F")
+                    possible_chars.append("|")
+                    possible_chars.append("7")
+        case [False, False, False, True]:  # Left
+            match can_have_connections:
+                case [True, False, False, False]:  # Up
+                    possible_chars.append("J")
+                case [False, True, False, False]:  # Right
+                    possible_chars.append("-")
+                case [False, False, True, False]:  # Down
+                    possible_chars.append("7")
+                case [True, True, False, False]:  # Up, right
+                    possible_chars.append("J")
+                    possible_chars.append("-")
+                case [True, False, True, False]:  # Up, down
+                    possible_chars.append("J")
+                    possible_chars.append("7")
+                case [False, True, True, False]:  # Right, down
+                    possible_chars.append("-")
+                    possible_chars.append("7")
+                case [True, True, True, False]:  # Up, right, down
+                    possible_chars.append("J")
+                    possible_chars.append("-")
+                    possible_chars.append("7")
+        case [True, True, False, False]:  # Up and right
+            possible_chars.append("L")
+        case [True, False, True, False]:  # Up and down
+            possible_chars.append("|")
+        case [True, False, False, True]:  # Up and left
+            possible_chars.append("J")
+        case [False, True, True, False]:  # Right and down
+            possible_chars.append("F")
+        case [False, True, False, True]:  # Right and Left
+            possible_chars.append("-")
+        case [False, False, True, True]:  # Left and down
+            possible_chars.append("7")
+
+    for possible_char in possible_chars:
+        points_copy = {**points}
+        points_copy[point] = possible_char
+
+        if len(remaining_points) == 0:
+            results.append(points_copy)
+        else:
+            fill_sub_grid(grid, [*remaining_points], points_copy, size, results)
+
+
+def copy_part_of_grid(
+    grid: list[list[str]], min: Vector2, max: Vector2
+) -> list[list[str]]:
+    new_grid: list[list[str]] = []
+    for y in range(min.y, max.y):
+        row: list[str] = []
+        for x in range(min.x, max.x):
+            row.append(grid[y][x])
+        new_grid.append(row)
+    return new_grid
+
+
+def copy_grid(grid: list[list[str]]) -> list[list[str]]:
+    new_grid: list[list[str]] = []
+    for y in range(len(grid)):
+        row: list[str] = []
+        for x in range(len(grid[0])):
+            row.append(grid[y][x])
+        new_grid.append(row)
+    return new_grid
+
+
+def fill_pocket(
+    pocket: set[Vector2], grid: list[list[str]], size: Vector2
+) -> list[dict[Vector2, str]]:
+    min_x = min([point.x for point in pocket])
+    max_x = max([point.x for point in pocket])
+    min_y = min([point.y for point in pocket])
+    max_y = max([point.y for point in pocket])
+    min_x = max([0, min_x - 1])
+    max_x = min([size.x, max_x + 2])
+    min_y = max([0, min_y - 1])
+    max_y = min([size.y, max_y + 2])
+
+    sub_grid = copy_part_of_grid(grid, Vector2(min_x, min_y), Vector2(max_x, max_y))
+    sub_grid_size = Vector2(len(sub_grid[0]), len(sub_grid))
+    sub_grid_pocket = [point - Vector2(min_x, min_y) for point in pocket]
+
+    results: list[dict[Vector2, str]] = []
+    points: dict[Vector2, str] = {}
+    for point in sub_grid_pocket:
+        points[point] = "."
+    fill_sub_grid(sub_grid, sub_grid_pocket, points, sub_grid_size, results)
+
+    return results
+
+
+def find_pockets(grid: list[list[str]]) -> list[set[Vector2]]:
+    size = Vector2(len(grid[0]), len(grid))
+
+    all_visited_dots: set[Vector2] = set()
+    pockets: list[set[Vector2]] = []
+    for y in range(size.y):
+        for x in range(size.x):
+            char = grid[y][x]
+            point = Vector2(x, y)
+            if char == "." and point not in all_visited_dots:
+                pocket_visited_dots: set[Vector2] = {point}
+                all_visited_dots.add(point)
+                points_to_check: list[Vector2] = [point]
+                while points_to_check:
+                    point = points_to_check.pop(0)
+                    for direction in DIRECTIONS:
+                        next_point = point + direction
+                        if out_of_bounds(next_point, size):
+                            continue
+                        if (
+                            grid[next_point.y][next_point.x] == "."
+                            and next_point not in pocket_visited_dots
+                        ):
+                            pocket_visited_dots.add(next_point)
+                            all_visited_dots.add(next_point)
+                            points_to_check.append(next_point)
+                pockets.append(pocket_visited_dots)
+
+    return pockets
 
 
 def print_grid(
