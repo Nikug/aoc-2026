@@ -69,22 +69,27 @@ def solve3(lines: list[str]) -> int:
     pockets = find_pockets(filled_grid)
 
     grid_size = Vector2(len(filled_grid[0]), len(filled_grid))
-    print_grid(filled_grid, {}, grid_size)
+    # print_grid(filled_grid, {}, grid_size)
     total_solutions = 1
     pocket_solutions = []
     for pocket in pockets:
         solutions = fill_pocket(pocket, filled_grid, grid_size)
-        solutions = [
+        filtered_solutions = [
             solution
             for solution in solutions
             if validate_pocket_solution(grid, solution)
         ]
-        pocket_solutions.append(solutions)
-        total_solutions *= len(solutions)
+
+        if len(solutions) == 1:
+            for point, char in solutions[0].items():
+                grid[point.y][point.x] = char
+        else:
+            pocket_solutions.append(filtered_solutions)
+            total_solutions *= len(filtered_solutions)
 
     pocket_solutions.sort(key=lambda value: len(value), reverse=False)
-    print(f"total solutions {total_solutions}")
-    print(f"solution counts {[len(s) for s in pocket_solutions]}")
+    # print(f"total solutions {total_solutions}")
+    # print(f"solution counts {[len(s) for s in pocket_solutions]}")
 
     result = find_pocket_arrangement(grid, pocket_solutions)
     if result:
@@ -120,6 +125,9 @@ def find_pocket_arrangement(
     return result
 
 
+total_tries = 0
+
+
 def try_pocket_arrangement(
     grid: list[list[str]],
     pocket_solutions: list[list[dict[Vector2, str]]],
@@ -127,8 +135,11 @@ def try_pocket_arrangement(
     points: dict[Vector2, str],
     full_loop_size: int,
 ) -> dict[Vector2, str] | None:
-
+    global total_tries
     for i in range(len(pocket_solutions[index])):
+        total_tries += 1
+        if total_tries % 1000 == 0:
+            print(f"Tries: {total_tries}")
         # print(f"{index}: {i}/{len(pocket_solutions[index])}")
 
         solution = pocket_solutions[index][i]
