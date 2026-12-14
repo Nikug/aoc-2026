@@ -1,7 +1,9 @@
+from pstats import Stats
 import pathlib
 import sys
 import time
 from dataclasses import dataclass
+from cProfile import Profile
 
 
 @dataclass
@@ -52,6 +54,9 @@ def main(filename: str) -> None:
 
     start = time.perf_counter()
     # result = solve(lines)
+    # with Profile() as profile:
+    #     result = solve3(lines)
+    #     Stats(profile).print_stats()
     result = solve3(lines)
     duration = time.perf_counter() - start
 
@@ -80,16 +85,17 @@ def solve3(lines: list[str]) -> int:
             if validate_pocket_solution(grid, solution)
         ]
 
-        if len(solutions) == 1:
-            for point, char in solutions[0].items():
+        if len(filtered_solutions) == 1:
+            for point, char in filtered_solutions[0].items():
                 grid[point.y][point.x] = char
         else:
             pocket_solutions.append(filtered_solutions)
             total_solutions *= len(filtered_solutions)
 
-    pocket_solutions.sort(key=lambda value: len(value), reverse=False)
-    # print(f"total solutions {total_solutions}")
-    # print(f"solution counts {[len(s) for s in pocket_solutions]}")
+    pocket_solutions.sort(key=lambda value: len(value), reverse=True)
+    print(f"total solutions {total_solutions}")
+    print(f"solution counts {[len(s) for s in pocket_solutions]}")
+    print(f"solution sizes {[len(s[0]) for s in pocket_solutions]}")
 
     result = find_pocket_arrangement(grid, pocket_solutions)
     if result:
@@ -105,7 +111,7 @@ def validate_pocket_solution(
     grid: list[list[str]], solution: dict[Vector2, str]
 ) -> bool:
     for point in solution:
-        [found_loop, _] = find_loop(point, grid, solution)
+        found_loop = find_loop(point, grid, solution)
         if found_loop:
             return False
 
@@ -139,33 +145,18 @@ def try_pocket_arrangement(
     for i in range(len(pocket_solutions[index])):
         total_tries += 1
         if total_tries % 1000 == 0:
-            print(f"Tries: {total_tries}")
+            print(f"Tries: {total_tries}, time: {time.perf_counter()}")
         # print(f"{index}: {i}/{len(pocket_solutions[index])}")
 
         solution = pocket_solutions[index][i]
         new_points = points | solution
-        [found_loop, loop_points] = find_loop(Vector2(0, 0), grid, new_points)
+        found_loop_size = find_loop(next(iter(new_points)), grid, new_points)
 
-        if found_loop and len(loop_points) == full_loop_size:
+        if found_loop_size == full_loop_size:
             print("found solution")
             return new_points
 
-        if found_loop and False:
-            print()
-            for y in range(len(grid)):
-                row = ""
-                for x in range(len(grid[0])):
-                    p = Vector2(x, y)
-                    if p in loop_points:
-                        row += grid[y][x]
-                    elif grid[y][x] == "#":
-                        row += "#"
-                    else:
-                        row += "."
-                print(row)
-            print()
-
-        if not found_loop:
+        if not found_loop_size:
             result = try_pocket_arrangement(
                 grid,
                 pocket_solutions,
@@ -393,11 +384,11 @@ def fill_grid(
     for possible_char in possible_chars:
         points_copy = {**points}
         points_copy[next_point] = possible_char
-        [found_loop, loop] = find_loop(next_point, grid, points_copy)
+        found_loop_size = find_loop(next_point, grid, points_copy)
 
-        if found_loop and len(loop) == loop_length:
+        if found_loop_size == loop_length:
             return points_copy
-        elif not found_loop:
+        elif not found_loop_size:
             result = fill_grid(grid, points_copy, size, loop_length)
             if result:
                 return result
@@ -685,18 +676,15 @@ def print_grid(
         print(row)
 
 
-def find_loop(
-    start: Vector2, grid: list[list[str]], points: dict[Vector2, str]
-) -> tuple[bool, list[Vector2]]:
-    """Returns whether loop was found and all points in the loop."""
-    size = Vector2(len(grid[0]), len(grid))
+def find_loop(start: Vector2, grid: list[list[str]], points: dict[Vector2, str]) -> int:
+    """Returns loop size or 0 if loop was not found."""
 
     # Visited point and where it was visited from
     visited: dict[Vector2, Vector2] = {start: start}
     points_to_check: list[Vector2] = [start]
 
     while points_to_check:
-        point = points_to_check.pop(0)
+        point = points_to_check.pop()
         char = get_char(point, grid, points)
         connections = CONNECTIONS[char]
         for connection in connections:
@@ -704,11 +692,13 @@ def find_loop(
             if visited[point] == next_point:
                 continue
 
+            # Loop was found
+            if next_point in visited:
+                return len(visited)
+
+            size = Vector2(len(grid[0]), len(grid))
             if out_of_bounds(next_point, size):
                 continue
-
-            if next_point in visited:
-                return (True, [*visited.keys()])
 
             next_char = get_char(next_point, grid, points)
             if next_char == ".":
@@ -719,7 +709,7 @@ def find_loop(
                 points_to_check.append(next_point)
                 visited[next_point] = point
 
-    return (False, [*visited.keys()])
+    return 0
 
 
 def get_char(point: Vector2, grid: list[list[str]], points: dict[Vector2, str]) -> str:
