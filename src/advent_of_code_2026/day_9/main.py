@@ -74,9 +74,15 @@ def solve3(lines: list[str]) -> int:
     pocket_solutions = []
     for pocket in pockets:
         solutions = fill_pocket(pocket, filled_grid, grid_size)
+        solutions = [
+            solution
+            for solution in solutions
+            if validate_pocket_solution(grid, solution)
+        ]
         pocket_solutions.append(solutions)
         total_solutions *= len(solutions)
 
+    pocket_solutions.sort(key=lambda value: len(value), reverse=False)
     print(f"total solutions {total_solutions}")
     print(f"solution counts {[len(s) for s in pocket_solutions]}")
 
@@ -88,6 +94,17 @@ def solve3(lines: list[str]) -> int:
         return calculate_grid_cost(filled_grid)
 
     return 0
+
+
+def validate_pocket_solution(
+    grid: list[list[str]], solution: dict[Vector2, str]
+) -> bool:
+    for point in solution:
+        [found_loop, _] = find_loop(point, grid, solution)
+        if found_loop:
+            return False
+
+    return True
 
 
 def find_pocket_arrangement(
@@ -110,19 +127,40 @@ def try_pocket_arrangement(
     points: dict[Vector2, str],
     full_loop_size: int,
 ) -> dict[Vector2, str] | None:
-    if index == len(pocket_solutions):
-        return None
 
-    for solution in pocket_solutions[index]:
+    for i in range(len(pocket_solutions[index])):
+        # print(f"{index}: {i}/{len(pocket_solutions[index])}")
+
+        solution = pocket_solutions[index][i]
         new_points = points | solution
         [found_loop, loop_points] = find_loop(Vector2(0, 0), grid, new_points)
+
         if found_loop and len(loop_points) == full_loop_size:
             print("found solution")
             return new_points
 
+        if found_loop and False:
+            print()
+            for y in range(len(grid)):
+                row = ""
+                for x in range(len(grid[0])):
+                    p = Vector2(x, y)
+                    if p in loop_points:
+                        row += grid[y][x]
+                    elif grid[y][x] == "#":
+                        row += "#"
+                    else:
+                        row += "."
+                print(row)
+            print()
+
         if not found_loop:
             result = try_pocket_arrangement(
-                grid, pocket_solutions, index + 1, new_points, full_loop_size
+                grid,
+                pocket_solutions,
+                index + 1,
+                new_points,
+                full_loop_size,
             )
             if result:
                 return result
