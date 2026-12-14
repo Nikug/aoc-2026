@@ -75,12 +75,59 @@ def solve3(lines: list[str]) -> int:
     for pocket in pockets:
         solutions = fill_pocket(pocket, filled_grid, grid_size)
         pocket_solutions.append(solutions)
-        # print(f"pocket size: {len(pocket)}, solutions: {len(solutions)}")
         total_solutions *= len(solutions)
+
     print(f"total solutions {total_solutions}")
     print(f"solution counts {[len(s) for s in pocket_solutions]}")
 
+    result = find_pocket_arrangement(grid, pocket_solutions)
+    if result:
+        print_grid(filled_grid, result, grid_size)
+        for key, value in result.items():
+            filled_grid[key.y][key.x] = value
+        return calculate_grid_cost(filled_grid)
+
     return 0
+
+
+def find_pocket_arrangement(
+    grid: list[list[str]], pocket_solutions: list[list[dict[Vector2, str]]]
+) -> dict[Vector2, str] | None:
+    filled_grid_size = 0
+    for y in range(len(grid)):
+        for x in range(len(grid[0])):
+            if grid[y][x] != "#":
+                filled_grid_size += 1
+
+    result = try_pocket_arrangement(grid, pocket_solutions, 0, {}, filled_grid_size)
+    return result
+
+
+def try_pocket_arrangement(
+    grid: list[list[str]],
+    pocket_solutions: list[list[dict[Vector2, str]]],
+    index: int,
+    points: dict[Vector2, str],
+    full_loop_size: int,
+) -> dict[Vector2, str] | None:
+    if index == len(pocket_solutions):
+        return None
+
+    for solution in pocket_solutions[index]:
+        new_points = points | solution
+        [found_loop, loop_points] = find_loop(Vector2(0, 0), grid, new_points)
+        if found_loop and len(loop_points) == full_loop_size:
+            print("found solution")
+            return new_points
+
+        if not found_loop:
+            result = try_pocket_arrangement(
+                grid, pocket_solutions, index + 1, new_points, full_loop_size
+            )
+            if result:
+                return result
+
+    return None
 
 
 def solve2(lines: list[str]) -> int:
@@ -525,7 +572,11 @@ def fill_pocket(
 
     sub_grid = copy_part_of_grid(grid, Vector2(min_x, min_y), Vector2(max_x, max_y))
     sub_grid_size = Vector2(len(sub_grid[0]), len(sub_grid))
-    sub_grid_pocket = [point - Vector2(min_x, min_y) for point in pocket]
+
+    offset_vector = Vector2(min_x, min_y)
+
+    # Offset points to be local to the sub grid
+    sub_grid_pocket = [point - offset_vector for point in pocket]
 
     results: list[dict[Vector2, str]] = []
     points: dict[Vector2, str] = {}
@@ -533,7 +584,15 @@ def fill_pocket(
         points[point] = "."
     fill_sub_grid(sub_grid, sub_grid_pocket, points, sub_grid_size, results)
 
-    return results
+    # Offset points back to global grid
+    new_results: list[dict[Vector2, str]] = []
+    for result in results:
+        new_points: dict[Vector2, str] = {}
+        for key, value in result.items():
+            new_points[key + offset_vector] = value
+        new_results.append(new_points)
+
+    return new_results
 
 
 def find_pockets(grid: list[list[str]]) -> list[set[Vector2]]:
