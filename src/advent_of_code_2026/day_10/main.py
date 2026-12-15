@@ -1,7 +1,7 @@
-from dataclasses import dataclass
 import pathlib
 import sys
 import time
+from dataclasses import dataclass
 
 
 @dataclass
@@ -19,6 +19,12 @@ class Vector2:
         return self.x * 100000 + self.y
 
 
+@dataclass
+class State:
+    points: list[Vector2]
+    move_history: list[Vector2]
+
+
 DIRECTIONS = [
     Vector2(0, -1),  # Up
     Vector2(1, 0),  # Right
@@ -31,17 +37,116 @@ def main(filename: str) -> None:
     grids = read_file(filename)
 
     start = time.perf_counter()
-    result = solve(grids)
+    # result = solve(grids)
+    result = solve2(grids)
     duration = time.perf_counter() - start
 
     print(f"result: {result}")
     print(f"duration: {duration}")
 
 
+def solve2(grids: list[list[list[str]]]) -> int:
+    result = 1
+    for grid in grids:
+        start_points = find_points("@", grid)
+        end_points = find_points("S", grid)
+        costs: list[dict[Vector2, int]] = []
+        for end_point in end_points:
+            cost = find_path_costs_to_shelter(end_point, grid)
+            costs.append(cost)
+        grid_result = find_simultaneous_paths(start_points, costs, grid)
+        if grid_result:
+            print("result moves:", len(grid_result.move_history))
+            result *= len(grid_result.move_history)
+        else:
+            print("no result")
+
+    return result
+
+
+def find_simultaneous_paths(
+    start_points: list[Vector2],
+    costs: list[dict[Vector2, int]],
+    grid: list[list[str]],
+) -> State | None:
+    point_count = len(start_points)
+    state_history: set[str] = set(hash_points(start_points))
+    start_state = State(
+        points=[*start_points],
+        move_history=[],
+    )
+    states: list[State] = [start_state]
+
+    def state_cost(state: list[Vector2]) -> int:
+        cost = 0
+        for i in range(len(state)):
+            cost += costs[i][state[i]]
+        return cost
+
+    while states:
+        current_state = states.pop(0)
+
+        for direction in DIRECTIONS:
+            next_points: list[Vector2] = []
+            for i in range(point_count):
+                point = current_state.points[i]
+                point_check = point + direction
+                char = grid[point_check.y][point_check.x]
+                is_valid = char != "#"
+                if is_valid:
+                    next_points.append(point_check)
+                else:
+                    next_points.append(point)
+
+            next_hash = hash_points(next_points)
+            if next_hash not in state_history:
+                next_state = State(
+                    points=next_points,
+                    move_history=current_state.move_history + [direction],
+                )
+                states.append(next_state)
+                state_history.add(next_hash)
+                if state_cost(next_points) == 0:
+                    return next_state
+    return None
+
+
+def hash_points(state: list[Vector2]) -> str:
+    hashes = [str(hash(point)) for point in state]
+    return ",".join(hashes)
+
+
+def find_path_costs_to_shelter(
+    end_point: Vector2, grid: list[list[str]]
+) -> dict[Vector2, int]:
+    size = Vector2(len(grid[0]), len(grid))
+    visited: dict[Vector2, int] = {end_point: 0}
+    points: list[Vector2] = [end_point]
+
+    while points:
+        point = points.pop(0)
+        current_cost = visited[point]
+        for direction in DIRECTIONS:
+            next_point = point + direction
+
+            if out_of_bounds(next_point, size):
+                continue
+
+            char = grid[next_point.y][next_point.x]
+            if char == "." or char == "@":
+                next_cost = current_cost + 1
+
+                if next_point not in visited or visited[next_point] > next_cost:
+                    visited[next_point] = next_cost
+                    points.append(next_point)
+
+    return visited
+
+
 def solve(grids: list[list[list[str]]]) -> int:
     result = 1
     for grid in grids:
-        start_points = find_start_points(grid)
+        start_points = find_points("@", grid)
         grid_total = 0
         for start_point in start_points:
             shortest_path = find_path_to_shelter(start_point, grid)
@@ -52,11 +157,11 @@ def solve(grids: list[list[list[str]]]) -> int:
     return result
 
 
-def find_start_points(grid: list[list[str]]) -> list[Vector2]:
+def find_points(target: str, grid: list[list[str]]) -> list[Vector2]:
     start_points: list[Vector2] = []
     for y in range(len(grid)):
         for x in range(len(grid[0])):
-            if grid[y][x] == "@":
+            if grid[y][x] == target:
                 start_points.append(Vector2(x, y))
 
     return start_points
