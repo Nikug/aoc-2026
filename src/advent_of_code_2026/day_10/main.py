@@ -2,6 +2,7 @@ import pathlib
 import sys
 import time
 from dataclasses import dataclass
+from heapq import heappop, heappush
 
 
 @dataclass
@@ -23,6 +24,9 @@ class Vector2:
 class State:
     points: list[Vector2]
     move_history: list[Vector2]
+
+    def __gt__(self, other: State) -> bool:
+        return len(self.move_history) > len(other.move_history)
 
 
 DIRECTIONS = [
@@ -52,11 +56,10 @@ def solve2(grids: list[list[list[str]]]) -> int:
         end_points = find_points("S", grid)
         costs: list[dict[Vector2, int]] = []
         for end_point in end_points:
-            cost = find_path_costs_to_shelter(end_point, grid)
+            cost = find_path_costs_from_shelter(end_point, grid)
             costs.append(cost)
         grid_result = find_simultaneous_paths(start_points, costs, grid)
         if grid_result:
-            print("result moves:", len(grid_result.move_history))
             result *= len(grid_result.move_history)
         else:
             print("no result")
@@ -70,21 +73,24 @@ def find_simultaneous_paths(
     grid: list[list[str]],
 ) -> State | None:
     point_count = len(start_points)
-    state_history: set[str] = set(hash_points(start_points))
+    state_history: dict[str, int] = {hash_points(start_points): 0}
     start_state = State(
         points=[*start_points],
         move_history=[],
     )
-    states: list[State] = [start_state]
+    states: list[tuple[int, State]] = [(0, start_state)]
 
     def state_cost(state: list[Vector2]) -> int:
+        """Maximum moves required to reach goal"""
         cost = 0
         for i in range(len(state)):
-            cost += costs[i][state[i]]
+            new_cost = costs[i][state[i]]
+            cost = max(new_cost, cost)
         return cost
 
     while states:
-        current_state = states.pop(0)
+        heap_state = heappop(states)
+        current_state = heap_state[1]
 
         for direction in DIRECTIONS:
             next_points: list[Vector2] = []
@@ -99,13 +105,14 @@ def find_simultaneous_paths(
                     next_points.append(point)
 
             next_hash = hash_points(next_points)
-            if next_hash not in state_history:
+            next_moves = len(current_state.move_history) + 1
+            if next_hash not in state_history or state_history[next_hash] > next_moves:
                 next_state = State(
                     points=next_points,
                     move_history=current_state.move_history + [direction],
                 )
-                states.append(next_state)
-                state_history.add(next_hash)
+                heappush(states, (next_moves + state_cost(next_points), next_state))
+                state_history[next_hash] = len(next_state.move_history)
                 if state_cost(next_points) == 0:
                     return next_state
     return None
@@ -116,7 +123,7 @@ def hash_points(state: list[Vector2]) -> str:
     return ",".join(hashes)
 
 
-def find_path_costs_to_shelter(
+def find_path_costs_from_shelter(
     end_point: Vector2, grid: list[list[str]]
 ) -> dict[Vector2, int]:
     size = Vector2(len(grid[0]), len(grid))
