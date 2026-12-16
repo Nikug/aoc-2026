@@ -37,11 +37,47 @@ def main(filename: str) -> None:
     lines = read_file(filename)
 
     start = time.perf_counter()
-    result = solve(lines)
+    # result = solve(lines)
+    result = solve2(lines)
     duration = time.perf_counter() - start
 
     print(f"result: {result}")
     print(f"duration: {duration}")
+
+
+def solve2(lines: list[str]) -> int:
+    instructions = parse_instructions(lines)
+    instructions.reverse()
+
+    def apply_operation(value: int, instruction: Instruction) -> int:
+        match instruction.operation:
+            case "+":
+                return value - instruction.value
+            case "-":
+                return instruction.value - value
+
+    ids: list[int] = [2026]
+    for instruction in instructions:
+        new_ids: list[int] = []
+        for id in ids:
+            new_id = apply_operation(id, instruction)
+            if instruction.condition and instruction.condition_value is not None:
+                match instruction.condition:
+                    case ">":
+                        if new_id > instruction.condition_value:
+                            new_ids.append(new_id)
+                        if id <= instruction.condition_value:
+                            new_ids.append(id)
+                    case "<":
+                        if new_id < instruction.condition_value:
+                            new_ids.append(new_id)
+                        if id >= instruction.condition_value:
+                            new_ids.append(id)
+            else:
+                new_ids.append(new_id)
+        ids = new_ids
+
+    return len(ids)
 
 
 def solve(lines: list[str]) -> int:
